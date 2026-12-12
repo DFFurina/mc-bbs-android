@@ -36,6 +36,8 @@ MineBBS 与苦力怕论坛（KLPBBS）的 Android 客户端外壳，根 Gradle �
 
 推送 `v*` tag 时额外创建 GitHub Release，把 `out/` 里的 APK 和校验和全部挂上。
 
+手动触发 workflow 或打 `v*` tag 时会额外跑 **模拟器冒烟测试**（API 26 / API 34，`smoke` job）：装 APK、启动、校验 MainActivity 前台 resumed、logcat 无 FATAL EXCEPTION、进程存活，并产出截图与 logcat 作为 artifact（`smoke-api26` / `smoke-api34`）。普通 push 不跑，避免拖慢日常构建。
+
 ## 签名
 
 release 签名从 Gradle 属性 `RELEASE_STORE_FILE`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD` 读取；CI 用 `-P` 传入这四个值。
