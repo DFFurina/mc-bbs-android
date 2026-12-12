@@ -49,7 +49,8 @@ inspect_app() {
   fi
   adb install -r "$apk"
 
-  adb logcat -c
+  # Android 8 + 老 logd 上 logcat -c 偶发返回非 0，缓冲区没清空不影响后续判定，不能让它挂掉脚本
+  adb logcat -c 2>/dev/null || echo "warn: logcat -c 失败，继续（缓冲区未清空不影响后续判定）"
   # am start 失败时退出码仍可能是 0，只在 stdout 打 "Error:"，所以要显式检查
   local start_out
   start_out="$(adb shell am start -W -n "$pkg/.MainActivity" 2>&1 || true)"
@@ -73,13 +74,20 @@ inspect_app() {
   fi
   echo "OK 断言1 $tag resumed"
 
-  # 断言 2：logcat 无本包 FATAL EXCEPTION
+  # 断言 2：logcat 无本包崩溃。硬失败只认 FATAL EXCEPTION / E/AndroidRuntime 里的本包
   local crash
-  crash="$(adb logcat -d -v brief | grep -a -E "FATAL EXCEPTION|AndroidRuntime.*com\.bee" || true)"
+  crash="$(adb logcat -d -v brief | grep -a -E "FATAL EXCEPTION|E/AndroidRuntime.*com\.bee" || true)"
   if [ -n "$crash" ]; then
     echo "::error::$tag logcat 命中崩溃关键字"
     echo "$crash" | tail -n 80
     exit 1
+  fi
+  # 其他 AndroidRuntime 行只提示不失败（例如非致命的框架日志）
+  local arnoise
+  arnoise="$(adb logcat -d -v brief | grep -a 'AndroidRuntime' || true)"
+  if [ -n "$arnoise" ]; then
+    echo "::warning::$tag logcat 有其他 AndroidRuntime 行（不判失败）"
+    echo "$arnoise" | tail -n 20
   fi
   echo "OK 断言2 $tag 无 FATAL EXCEPTION"
 
@@ -98,11 +106,11 @@ inspect_app() {
   echo "sockets: $(adb shell cat /proc/net/tcp 2>/dev/null | wc -l)"
   adb shell ps -A 2>/dev/null | grep -a -E "$pkg|webview" | grep -a -v sandboxed_process0 || true
 
-  # 证据：截图 + logcat
+  # 证据：截图 + logcat（截图为 0 字节仍然硬失败，这是一切断言的最终证据）
   local shot="$EVIDENCE_DIR/API${API_LEVEL}-${tag}.png"
   local logf="$EVIDENCE_DIR/API${API_LEVEL}-${tag}-logcat.txt"
-  adb exec-out screencap -p > "$shot"
-  adb logcat -d -v threadtime > "$logf"
+  adb exec-out screencap -p > "$shot" || echo "warn: screencap 返回非 0（截图文件是否有效看下面的校验）"
+  adb logcat -d -v threadtime > "$logf" || echo "warn: logcat -d -v threadtime 失败，${tag} 的 logcat 证据可能为空"
   ls -l "$shot" "$logf"
   if [ ! -s "$shot" ]; then
     echo "::error::$tag 截图大小为 0"
@@ -117,7 +125,7 @@ inspect_app() {
 
 inspect_app apks/MineBBS-1.0.0-arm64-v8a.apk com.bee.minebbs minebbs
 adb shell am force-stop com.bee.minebbs
-adb logcat -c
+adb logcat -c 2>/dev/null || echo "warn: logcat -c 失败，继续（缓冲区未清空不影响后续判定）"
 
 inspect_app apks/KLPBBS-1.0.0-arm64-v8a.apk com.bee.klpbbs klpbbs
 

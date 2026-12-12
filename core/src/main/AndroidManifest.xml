@@ -3,8 +3,13 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 仅 Android 8/9 用系统下载器写公共下载目录；API 29+ 走 DownloadManager 无需存储权限 -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <!-- 显式限定，避免 AGP 补齐成无上限的 READ_EXTERNAL_STORAGE（新系统上属于多余的敏感权限） -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
 </manifest>

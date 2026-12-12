@@ -27,6 +27,11 @@ android {
                 storePassword project.findProperty('RELEASE_STORE_PASSWORD')
                 keyAlias project.findProperty('RELEASE_KEY_ALIAS')
                 keyPassword project.findProperty('RELEASE_KEY_PASSWORD')
+                // v1+v2+v3 全签名：老系统与各校验器（含 Play Protect）都认得，别只留 v2
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+                enableV4Signing false
             }
         }
     }

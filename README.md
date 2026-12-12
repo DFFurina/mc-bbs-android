@@ -57,6 +57,8 @@ gh secret set KEY_PASSWORD      --body "<KEY_PASSWORD>"
 
 `KEYSTORE_B64` 是 `keystore/app.jks` 的 base64 文本。secret 缺失时工作流会现场生成一把临时 key 兜底，构建照常成功，**但临时 key 每次运行都不同，产物无法覆盖安装已发布的版本**。
 
+产物固定使用 release 签名（**v1 + v2 + v3 三段全签**，非 debug key），这是绕过 "Play Protect 拦截未知来源应用" 的前提之一；另外应用不申请存储以外的敏感权限（无悬浮窗、无障碍、短信、通话记录），`READ/WRITE_EXTERNAL_STORAGE` 都用 `maxSdkVersion="28"` 限定在 Android 9 及以下。
+
 ## 功能
 
 - **下拉刷新**、顶部**进度条**、错误页与重试
