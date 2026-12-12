@@ -1,6 +1,12 @@
+// Maven Central 直连在 GitHub runner 上常被 429 限流（AGP 的传递依赖 netty/jna 也走这里），
+// 所以把两个 CDN 镜像排在 mavenCentral 前面：Google 只读 GCS 镜像 + 阿里云公共聚合。
+// 注意：pluginManagement 必须是本文件第一个块，所以这里不能定义变量/闭包。
 pluginManagement {
     repositories {
         google()
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -10,6 +16,8 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
         mavenCentral()
     }
 }
