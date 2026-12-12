@@ -218,7 +218,7 @@ jobs:
             arch: x86_64
             device: Nexus 5X
           - api-level: 34
-            target: google_apis
+            target: default
             arch: x86_64
             device: Nexus 5X
 
@@ -249,7 +249,8 @@ jobs:
           target: ${{ matrix.target }}
           arch: ${{ matrix.arch }}
           profile: ${{ matrix.device }}
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -dns-server 8.8.8.8,1.1.1.1 -memory 3072
+          # API 34 用无 GMS 的 AOSP 镜像：google_apis 镜像上 gms 会把内存吃干、触发 LMK 连我们的进程一起杀
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -dns-server 8.8.8.8,1.1.1.1 -memory 4096
           disable-animations: true
           script: bash scripts/smoke.sh ${{ matrix.api-level }}
 
