@@ -36,6 +36,10 @@ MineBBS 与苦力怕论坛（KLPBBS）的 Android 客户端外壳，根 Gradle �
 
 推送 `v*` tag 时额外创建 GitHub Release，把 `out/` 里的 APK 和校验和全部挂上。
 
+手动 `workflow_dispatch` 或推 `v*` tag 时还会跑 `smoke` job：在 API 26（Android 8.0）与 API 34 的模拟器上安装 APK、启动、校验前台与崩溃日志，并留下截图与 logcat 证据。冒烟脚本在 `scripts/smoke.sh`，本地有 adb 与模拟器时可 `bash scripts/smoke.sh 26` 直接跑（`LOAD_WAIT` 环境变量可调等待秒数）。
+
+> 注：`ReactiveCircus/android-emulator-runner` 会把 `script` 输入**按行**交给 `/usr/bin/sh -c`，所以脚本必须落盘后单行调用，不能直接写在 `script:` 里。
+
 手动触发 workflow 或打 `v*` tag 时会额外跑 **模拟器冒烟测试**（API 26 / API 34，`smoke` job）：装 APK、启动、校验 MainActivity 前台 resumed、logcat 无 FATAL EXCEPTION、进程存活，并产出截图与 logcat 作为 artifact（`smoke-api26` / `smoke-api34`）。普通 push 不跑，避免拖慢日常构建。
 
 ## 签名

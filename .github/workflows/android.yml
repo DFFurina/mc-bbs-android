@@ -199,6 +199,9 @@ jobs:
           generate_release_notes: true
 
   # 真机冒烟：装 APK、启动、验 resumed/无崩溃/进程存活，并留截图作为证据。
+  # 只在手动触发与打 tag 时跑，避免拖慢日常 push 构建。  # 真机冒烟：装 APK、启动、验 resumed/无崩溃/进程存活，并留截图作为证据。
+  # 冒烟逻辑在 scripts/smoke.sh：emulator-runner 会把 script: 按行拆开逐条丢给 sh -c，
+  # 多行 if/fi 与函数会被拆散报语法错，所以必须落盘成文件执行。
   # 只在手动触发与打 tag 时跑，避免拖慢日常 push 构建。
   smoke:
     name: 冒烟测试 API ${{ matrix.api-level }}
@@ -220,15 +223,15 @@ jobs:
             device: Nexus 5X
 
     steps:
+      # 必须最先检出：actions/checkout 默认会 git clean -ffdx，放在 download-artifact 之后会把下好的 apks/ 删掉
+      - name: 检出代码
+        uses: actions/checkout@v4
+
       - name: 下载构建产物
         uses: actions/download-artifact@v4
         with:
           name: apks
           path: apks
-
-      # 先建目录，保证即使模拟器起不来也能留下（空的）证据 artifact 而不掩盖真实失败原因
-      - name: 准备证据目录
-        run: mkdir -p out/smoke
 
       - name: 列出产物
         run: ls -l apks/
@@ -248,90 +251,7 @@ jobs:
           profile: ${{ matrix.device }}
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none
           disable-animations: true
-          script: |
-            set -euo pipefail
-
-            # KVM 只是可用性信号，没有也要继续（runner 可能不支持嵌套虚拟化）。
-            # 注意：set -o pipefail 下 `cmd | grep || echo` 仍会因 pipefail 判定失败，必须用 if 形式。
-            if ls -l /dev/kvm; then
-              echo "KVM 可用"
-            else
-              echo "no /dev/kvm（将走软件模拟，速度会慢很多）"
-            fi
-
-            # -a：device 上的 grep 对二进制内容会打 "binary file matches"
-            wv="$(adb shell dumpsys webviewupdate 2>&1 | grep -a -m1 'Current WebView package' || true)"
-            [[ -n "$wv" ]] && echo "WebView: $wv" || echo "WebView: 未取到当前实现（不硬断言）"
-
-            # 目录由前面的「准备证据目录」步骤建好（若在这里失败，artifact 不会为空而掩盖原因）
-
-            # 页面加载等待秒数（真机网络慢可调大）
-            LOAD_WAIT=25
-
-            check_app() {
-              local apk="$1" pkg="$2" tag="$3"
-              echo "===== $tag ($pkg) ====="
-              [ -f "$apk" ] || { echo "::error::$apk 不存在，artifact 是否上传成功？"; exit 1; }
-              adb install -r "$apk"
-
-              adb logcat -c
-              # am start 失败时退出码仍可能是 0，只在 stdout 打 "Error:"，所以要显式检查
-              start_out="$(adb shell am start -W -n "$pkg/.MainActivity" 2>&1 || true)"
-              echo "$start_out"
-              if echo "$start_out" | grep -qE '^(Error|Error type)'; then
-                echo "::error::$tag am start 失败"
-                exit 1
-              fi
-              echo "等待页面加载 ${LOAD_WAIT}s"
-              sleep "$LOAD_WAIT"
-
-              # 断言 1：MainActivity 处于前台 resumed
-              resumed="$(adb shell dumpsys activity activities | grep -m1 mResumedActivity || true)"
-              echo "mResumedActivity: $resumed"
-              if ! echo "$resumed" | grep -qF "$pkg/.MainActivity"; then
-                echo "::error::$tag 未处于前台 resumed（期望 $pkg/.MainActivity）"
-                adb shell dumpsys activity activities | head -n 60 || true
-                exit 1
-              fi
-              echo "OK 断言1 $tag resumed"
-
-              # 断言 2：logcat 无本包 FATAL EXCEPTION
-              if adb logcat -d -v brief | grep -a -E "FATAL EXCEPTION|AndroidRuntime.*com\.bee" > /tmp/crash.txt; then
-                echo "::error::$tag logcat 命中崩溃关键字"
-                head -n 80 /tmp/crash.txt
-                exit 1
-              fi
-              echo "OK 断言2 $tag 无 FATAL EXCEPTION"
-
-              # 断言 3：进程存活
-              pid="$(adb shell pidof "$pkg" || true)"
-              pid="$(echo "$pid" | tr -d '\r\n')"
-              if [ -z "$pid" ]; then
-                echo "::error::$tag 进程不存在，可能启动即退出"
-                adb logcat -d -v brief | tail -n 120 || true
-                exit 1
-              fi
-              echo "OK 断言3 $tag 进程存活 pid=$pid"
-
-              # 弱信号：已建立连接数量 + WebView 渲染进程（打印用，不硬断言）
-              echo "sockets: $(adb shell cat /proc/net/tcp 2>/dev/null | wc -l)"
-              adb shell ps -A 2>/dev/null | grep -a -E "$pkg|webview" | grep -a -v sandboxed_process0 || true
-
-              # 证据：截图 + logcat
-              adb exec-out screencap -p > "out/smoke/API${{ matrix.api-level }}-${tag}.png"
-              adb logcat -d -v threadtime > "out/smoke/API${{ matrix.api-level }}-${tag}-logcat.txt"
-              ls -l "out/smoke/API${{ matrix.api-level }}-${tag}.png"
-              [ -s "out/smoke/API${{ matrix.api-level }}-${tag}.png" ] || { echo "::error::$tag 截图大小为 0"; exit 1; }
-              head -c 8 "out/smoke/API${{ matrix.api-level }}-${tag}.png" | od -c | head -n 1
-            }
-
-            check_app apks/MineBBS-1.0.0-arm64-v8a.apk com.bee.minebbs minebbs
-            adb shell am force-stop com.bee.minebbs
-            adb logcat -c
-
-            check_app apks/KLPBBS-1.0.0-arm64-v8a.apk com.bee.klpbbs klpbbs
-
-            echo "冒烟测试通过：API ${{ matrix.api-level }}"
+          script: bash scripts/smoke.sh ${{ matrix.api-level }}
 
       - name: 上传冒烟证据
         if: always()
@@ -341,4 +261,3 @@ jobs:
           path: out/smoke/*
           if-no-files-found: error
           retention-days: 30
-

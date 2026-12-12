@@ -12,3 +12,6 @@ keystore/
 *.jks
 *.keystore
 *.base64
+
+# QA 复核产物只留本地，不进仓库
+qa/

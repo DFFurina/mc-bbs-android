@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# 模拟器冒烟测试：装 APK、启动、校验前台/崩溃/进程，产出截图与 logcat 证据。
+#
+# 为什么是独立文件：ReactiveCircus/android-emulator-runner 会把 script: 输入按行拆开，
+# 每行单独丢给 `sh -c`（见其 parseScript + exec.exec('sh', ['-c', ...])），
+# 多行的 if/fi、函数定义会被拆散直接语法报错。所以冒烟逻辑必须落盘成一个文件执行。
+#
+# 用法：bash scripts/smoke.sh <api-level>
+#   例：bash scripts/smoke.sh 26
+# 输出：out/smoke/API<level>-<tag>.png 与 out/smoke/API<level>-<tag>-logcat.txt
+set -euo pipefail
+
+API_LEVEL="${1:?usage: smoke.sh <api-level>（例：smoke.sh 26）}"
+
+# action 可能是从别处调起的，显式回到仓库根，保证 apks/ 与 out/ 路径稳定
+if [ -n "${GITHUB_WORKSPACE:-}" ]; then
+  cd "$GITHUB_WORKSPACE"
+fi
+
+EVIDENCE_DIR="out/smoke"
+# 先建目录：任何后续失败都还能留下已有证据
+mkdir -p "$EVIDENCE_DIR"
+
+# 页面加载等待秒数（真机网络慢可调大）
+LOAD_WAIT="${LOAD_WAIT:-25}"
+
+# KVM 只是可用性信号，没有也继续（runner 可能不支持嵌套虚拟化）
+if ls -l /dev/kvm; then
+  echo "KVM 可用"
+else
+  echo "no /dev/kvm（将走软件模拟，速度会慢很多）"
+fi
+
+# -a：device 上的 grep 遇到二进制内容会写 "binary file matches" 而不输出行
+wv="$(adb shell dumpsys webviewupdate 2>&1 | grep -a -m1 'Current WebView package' || true)"
+if [ -n "$wv" ]; then
+  echo "WebView: $wv"
+else
+  echo "WebView: 未取到当前实现（不硬断言）"
+fi
+
+inspect_app() {
+  local apk="$1" pkg="$2" tag="$3"
+  echo "===== $tag ($pkg) ====="
+
+  if [ ! -f "$apk" ]; then
+    echo "::error::$apk 不存在，artifact 是否上传成功？"
+    exit 1
+  fi
+  adb install -r "$apk"
+
+  adb logcat -c
+  # am start 失败时退出码仍可能是 0，只在 stdout 打 "Error:"，所以要显式检查
+  local start_out
+  start_out="$(adb shell am start -W -n "$pkg/.MainActivity" 2>&1 || true)"
+  echo "$start_out"
+  if echo "$start_out" | grep -qE '^(Error|Error type)'; then
+    echo "::error::$tag am start 失败"
+    exit 1
+  fi
+
+  echo "等待页面加载 ${LOAD_WAIT}s"
+  sleep "$LOAD_WAIT"
+
+  # 断言 1：MainActivity 处于前台 resumed
+  local resumed
+  resumed="$(adb shell dumpsys activity activities | grep -m1 mResumedActivity || true)"
+  echo "mResumedActivity: $resumed"
+  if ! echo "$resumed" | grep -qF "$pkg/.MainActivity"; then
+    echo "::error::$tag 未处于前台 resumed（期望 $pkg/.MainActivity）"
+    adb shell dumpsys activity activities | head -n 60 || true
+    exit 1
+  fi
+  echo "OK 断言1 $tag resumed"
+
+  # 断言 2：logcat 无本包 FATAL EXCEPTION
+  local crash
+  crash="$(adb logcat -d -v brief | grep -a -E "FATAL EXCEPTION|AndroidRuntime.*com\.bee" || true)"
+  if [ -n "$crash" ]; then
+    echo "::error::$tag logcat 命中崩溃关键字"
+    echo "$crash" | tail -n 80
+    exit 1
+  fi
+  echo "OK 断言2 $tag 无 FATAL EXCEPTION"
+
+  # 断言 3：进程存活
+  local pid
+  pid="$(adb shell pidof "$pkg" || true)"
+  pid="$(echo "$pid" | tr -d '\r\n')"
+  if [ -z "$pid" ]; then
+    echo "::error::$tag 进程不存在，可能启动即退出"
+    adb logcat -d -v brief | tail -n 120 || true
+    exit 1
+  fi
+  echo "OK 断言3 $tag 进程存活 pid=$pid"
+
+  # 弱信号：已建立连接数 + 相关进程（打印用，不硬断言）
+  echo "sockets: $(adb shell cat /proc/net/tcp 2>/dev/null | wc -l)"
+  adb shell ps -A 2>/dev/null | grep -a -E "$pkg|webview" | grep -a -v sandboxed_process0 || true
+
+  # 证据：截图 + logcat
+  local shot="$EVIDENCE_DIR/API${API_LEVEL}-${tag}.png"
+  local logf="$EVIDENCE_DIR/API${API_LEVEL}-${tag}-logcat.txt"
+  adb exec-out screencap -p > "$shot"
+  adb logcat -d -v threadtime > "$logf"
+  ls -l "$shot" "$logf"
+  if [ ! -s "$shot" ]; then
+    echo "::error::$tag 截图大小为 0"
+    exit 1
+  fi
+  # PNG magic：89 50 4E 47
+  if [ "$(head -c 4 "$shot" | od -An -tx1 | tr -d ' \n')" != "89504e47" ]; then
+    echo "::error::$tag 截图不是有效 PNG"
+    exit 1
+  fi
+}
+
+inspect_app apks/MineBBS-1.0.0-arm64-v8a.apk com.bee.minebbs minebbs
+adb shell am force-stop com.bee.minebbs
+adb logcat -c
+
+inspect_app apks/KLPBBS-1.0.0-arm64-v8a.apk com.bee.klpbbs klpbbs
+
+echo "冒烟测试通过：API ${API_LEVEL}"
