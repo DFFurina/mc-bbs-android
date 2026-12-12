@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 与 core 同名，用于覆盖 core 的默认主题色 -->
+    <color name="shell_primary">#24292F</color>
+    <color name="shell_primary_dark">#0D1117</color>
+    <color name="ic_launcher_background">#24292F</color>
+</resources>

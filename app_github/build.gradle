@@ -1,0 +1,58 @@
+plugins { id 'com.android.application' }
+
+// 签名：CI 通过 -PRELEASE_* 注入；缺失时退回 debug 签名，保证本地也能出包
+def ksPath = project.findProperty('RELEASE_STORE_FILE')
+def hasKey = ksPath != null && file(ksPath).exists()
+
+android {
+    namespace 'com.bee.github'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.bee.github'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+        resConfigs 'zh'
+        ndk { abiFilters 'arm64-v8a' }   // 纯 Java/WebView，无 native 库，显式声明目标 ABI
+    }
+
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+
+    signingConfigs {
+        release {
+            if (hasKey) {
+                storeFile file(ksPath)
+                storePassword project.findProperty('RELEASE_STORE_PASSWORD')
+                keyAlias project.findProperty('RELEASE_KEY_ALIAS')
+                keyPassword project.findProperty('RELEASE_KEY_PASSWORD')
+                // v1+v2+v3 全签名：老系统与各校验器（含 Play Protect）都认得，别只留 v2
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+                enableV4Signing false
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            signingConfig hasKey ? signingConfigs.release : signingConfigs.debug
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    // AGP 8 推荐写法，替代已废弃的 packagingOptions
+    packaging {
+        resources {
+            excludes += ['META-INF/*.version', 'META-INF/*.kotlin_module', 'DebugProbesKt.bin']
+        }
+    }
+
+    lint { abortOnError false }
+}
+
+dependencies { implementation project(':core') }

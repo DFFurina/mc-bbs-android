@@ -168,5 +168,9 @@ adb shell am force-stop com.bee.minebbs
 adb logcat -c 2>/dev/null || echo "warn: logcat -c 失败，继续（缓冲区未清空不影响后续判定）"
 
 inspect_app apks/KLPBBS-1.0.0-arm64-v8a.apk com.bee.klpbbs klpbbs
+adb shell am force-stop com.bee.klpbbs
+adb logcat -c 2>/dev/null || echo "warn: logcat -c 失败，继续（缓冲区未清空不影响后续判定）"
+
+inspect_app apks/GitHub-1.0.0-arm64-v8a.apk com.bee.github github
 
 echo "冒烟测试通过：API ${API_LEVEL}"

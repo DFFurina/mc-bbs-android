@@ -2,11 +2,12 @@
 
 ## 项目简介
 
-MineBBS 与苦力怕论坛（KLPBBS）的 Android 客户端外壳，根 Gradle 多模块工程：
+MineBBS、苦力怕论坛（KLPBBS）与 GitHub 的 Android 客户端外壳，根 Gradle 多模块工程：
 
 - `core` — 共用 WebView 外壳（`com.bee.webshell.WebShellActivity`，纯 Java）
 - `app_minebbs` — MineBBS 站点入口
 - `app_klpbbs` — 苦力怕论坛站点入口
+- `app_github` — GitHub 站点入口
 
 纯 Java + 系统 WebView，无 native 代码、无 Kotlin。
 
@@ -16,6 +17,7 @@ MineBBS 与苦力怕论坛（KLPBBS）的 Android 客户端外壳，根 Gradle �
 | --- | --- | --- |
 | `MineBBS-1.0.0-arm64-v8a.apk` | `app_minebbs` | minebbs.com |
 | `KLPBBS-1.0.0-arm64-v8a.apk` | `app_klpbbs` | klpbbs.com |
+| `GitHub-1.0.0-arm64-v8a.apk` | `app_github` | github.com |
 
 `abiFilters` 声明 `arm64-v8a`，但本项目没有 native 库，WebView 由系统提供，所以 APK 内不含 `.so`，体积只有几百 KB；除极老的 32 位设备外，任何 ABI 都能安装。
 
@@ -32,7 +34,7 @@ MineBBS 与苦力怕论坛（KLPBBS）的 Android 客户端外壳，根 Gradle �
 - push 到 `main`（`**.md` 变更不触发）或 push `v*` tag 自动构建
 - 也可以在 Actions 页手动 `workflow_dispatch`
 
-流程：JDK 17 → Android cmdline-tools → Gradle 8.11.1 → `scripts/check_refs.py` 静态自检（不通过即停）→ 注入签名 → `gradle :app_minebbs:assembleRelease :app_klpbbs:assembleRelease` → 收集 APK、打印体积、生成 `SHA256SUMS.txt` → 上传 artifact `apks`。单个 APK 超过 5 MB 只输出 warning，不失败。
+流程：JDK 17 → Android cmdline-tools → Gradle 8.11.1 → `scripts/check_refs.py` 静态自检（不通过即停）→ 注入签名 → `gradle :app_minebbs:assembleRelease :app_klpbbs:assembleRelease :app_github:assembleRelease` → 收集 APK、打印体积、生成 `SHA256SUMS.txt` → 上传 artifact `apks`。单个 APK 超过 5 MB 只输出 warning，不失败。
 
 推送 `v*` tag 时额外创建 GitHub Release，把 `out/` 里的 APK 和校验和全部挂上。
 

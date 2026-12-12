@@ -113,7 +113,7 @@ jobs:
                 -PRELEASE_STORE_PASSWORD="$RELEASE_STORE_PASSWORD"
                 -PRELEASE_KEY_ALIAS="$RELEASE_KEY_ALIAS"
                 -PRELEASE_KEY_PASSWORD="$RELEASE_KEY_PASSWORD")
-          TASKS=(:app_minebbs:assembleRelease :app_klpbbs:assembleRelease)
+          TASKS=(:app_minebbs:assembleRelease :app_klpbbs:assembleRelease :app_github:assembleRelease)
           LOG="$RUNNER_TEMP/gradle-build.log"
           for i in 1 2 3 4; do
             echo "::group::gradle 第 $i / 4 次尝试"
@@ -151,6 +151,7 @@ jobs:
           }
           pick app_minebbs MineBBS
           pick app_klpbbs KLPBBS
+          pick app_github GitHub
 
           ls -l out/
           du -h out/*.apk
