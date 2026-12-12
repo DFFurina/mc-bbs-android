@@ -32,11 +32,21 @@ else
 fi
 
 # 网络预检：API 34 镜像默认开 Private DNS(自动) 会让外部域名解析失败（ERR_NAME_NOT_RESOLVED），
-# 先关掉它。预检只打印不判失败——解析失败是已知的环境噪声，不是 App 问题。
+# 先关掉它。netsim 的 WiFi 在开机后一段时间内还没连上（没有默认路由），所以这里最多等 90s。
+# 全部只打印不判失败——没网是环境问题，不是 App 问题。
 adb shell settings put global private_dns_mode off || true
 adb shell svc wifi enable || true
-echo "network probe: $(adb shell ping -c 1 -W 5 8.8.8.8 2>&1 | tail -n 2 | tr '\n' ' ')"
-echo "dns probe: $(adb shell ping -c 1 -W 5 www.minebbs.com 2>&1 | tail -n 2 | tr '\n' ' ')"
+net_ok=0
+for i in $(seq 1 18); do
+  if adb shell ping -c 1 -W 3 8.8.8.8 >/dev/null 2>&1; then
+    net_ok=1
+    echo "network ready after $((i * 5))s"
+    break
+  fi
+  sleep 5
+done
+[ "$net_ok" = 1 ] || echo "::warning::模拟器 90s 内没有默认路由，下面的页面大概率渲染不出来（环境问题，不是 App）"
+echo "dns probe: $(adb shell ping -c 1 -W 5 www.minebbs.com 2>&1 | tail -n 1)"
 
 # -a：device 上的 grep 遇到二进制内容会写 "binary file matches" 而不输出行
 wv="$(adb shell dumpsys webviewupdate 2>&1 | grep -a -m1 'Current WebView package' || true)"
@@ -86,8 +96,14 @@ inspect_app() {
   if [ -z "$sig" ]; then
     echo "::error::$tag 未处于前台（mResumedActivity/topResumedActivity/mCurrentFocus 均无命中）"
     adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|\* Task\{' | head -n 30 || true
-    # 留下 logcat 现场：区分被 LMK 杀 / crash / 被别的任务顶掉
-    adb logcat -d -v brief | tail -n 200 || true
+    # 现场取证：exit-info 直接给退出原因（API 30+），crash 缓冲区只装崩溃，
+    # 最后按包名/ActivityManager/lmkd 过滤普通 logcat，用来区分被 LMK 杀 / crash / 被别的任务顶掉
+    echo "--- exit-info ---"
+    adb shell dumpsys activity exit-info "$pkg" 2>/dev/null | head -n 40 || true
+    echo "--- crash buffer ---"
+    adb logcat -b crash -d -v brief 2>/dev/null | tail -n 60 || true
+    echo "--- logcat (本包相关) ---"
+    adb logcat -d -v brief 2>/dev/null | grep -a -E "$pkg|ActivityManager|lowmemory|am_kill|lmkd" | tail -n 120 || true
     exit 1
   fi
   echo "OK 断言1 $tag 前台"
