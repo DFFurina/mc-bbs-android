@@ -63,16 +63,25 @@ inspect_app() {
   echo "等待页面加载 ${LOAD_WAIT}s"
   sleep "$LOAD_WAIT"
 
-  # 断言 1：MainActivity 处于前台 resumed
-  local resumed
-  resumed="$(adb shell dumpsys activity activities | grep -m1 mResumedActivity || true)"
-  echo "mResumedActivity: $resumed"
-  if ! echo "$resumed" | grep -qF "$pkg/.MainActivity"; then
-    echo "::error::$tag 未处于前台 resumed（期望 $pkg/.MainActivity）"
-    adb shell dumpsys activity activities | head -n 60 || true
+  # 断言 1：MainActivity 在前台。
+  # API 26 的 dump 是 `mResumedActivity: ActivityRecord{... pkg/.MainActivity ...}`（同行带值），
+  # API 34 的 mResumedActivity 行长这样：`mResumedActivity:` 值换到下一行（还有 topResumedActivity），
+  # 所以不能只看 mResumedActivity 这一行。
+  echo "前台信号:"
+  local sig
+  sig="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F "$pkg/.MainActivity" || true)"
+  echo "前台信号: $sig"
+  if [ -z "$sig" ]; then
+    # 兜底信号：窗口焦点（API 26/34 都有 mCurrentFocus 或 mFocusedApp）
+    sig="$(adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | grep -F "$pkg" || true)"
+    echo "焦点信号: $sig"
+  fi
+  if [ -z "$sig" ]; then
+    echo "::error::$tag 未处于前台（mResumedActivity/topResumedActivity/mCurrentFocus 均无命中）"
+    adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|\* Task\{' | head -n 30 || true
     exit 1
   fi
-  echo "OK 断言1 $tag resumed"
+  echo "OK 断言1 $tag 前台"
 
   # 断言 2：logcat 无本包崩溃。硬失败只认 FATAL EXCEPTION / E/AndroidRuntime 里的本包
   local crash
