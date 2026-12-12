@@ -57,7 +57,7 @@ else
 fi
 
 inspect_app() {
-  local apk="$1" pkg="$2" tag="$3"
+  local apk="$1" pkg="$2" tag="$3" wait="${4:-$LOAD_WAIT}"
   echo "===== $tag ($pkg) ====="
 
   if [ ! -f "$apk" ]; then
@@ -77,8 +77,8 @@ inspect_app() {
     exit 1
   fi
 
-  echo "等待页面加载 ${LOAD_WAIT}s"
-  sleep "$LOAD_WAIT"
+  echo "等待页面加载 ${wait}s"
+  sleep "$wait"
 
   # 断言 1：MainActivity 在前台。
   # API 26 的 dump 是 `mResumedActivity: ActivityRecord{... pkg/.MainActivity ...}`（同行带值），
@@ -171,6 +171,6 @@ inspect_app apks/KLPBBS-1.0.0-arm64-v8a.apk com.bee.klpbbs klpbbs
 adb shell am force-stop com.bee.klpbbs
 adb logcat -c 2>/dev/null || echo "warn: logcat -c 失败，继续（缓冲区未清空不影响后续判定）"
 
-inspect_app apks/GitHub-1.0.0-arm64-v8a.apk com.bee.github github
+inspect_app apks/GitHub-1.0.0-arm64-v8a.apk com.bee.github github 60
 
 echo "冒烟测试通过：API ${API_LEVEL}"
