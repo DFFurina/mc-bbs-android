@@ -249,7 +249,7 @@ jobs:
           target: ${{ matrix.target }}
           arch: ${{ matrix.arch }}
           profile: ${{ matrix.device }}
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -dns-server 8.8.8.8,1.1.1.1 -memory 3072
           disable-animations: true
           script: bash scripts/smoke.sh ${{ matrix.api-level }}
 

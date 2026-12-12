@@ -31,6 +31,13 @@ else
   echo "no /dev/kvm（将走软件模拟，速度会慢很多）"
 fi
 
+# 网络预检：API 34 镜像默认开 Private DNS(自动) 会让外部域名解析失败（ERR_NAME_NOT_RESOLVED），
+# 先关掉它。预检只打印不判失败——解析失败是已知的环境噪声，不是 App 问题。
+adb shell settings put global private_dns_mode off || true
+adb shell svc wifi enable || true
+echo "network probe: $(adb shell ping -c 1 -W 5 8.8.8.8 2>&1 | tail -n 2 | tr '\n' ' ')"
+echo "dns probe: $(adb shell ping -c 1 -W 5 www.minebbs.com 2>&1 | tail -n 2 | tr '\n' ' ')"
+
 # -a：device 上的 grep 遇到二进制内容会写 "binary file matches" 而不输出行
 wv="$(adb shell dumpsys webviewupdate 2>&1 | grep -a -m1 'Current WebView package' || true)"
 if [ -n "$wv" ]; then
@@ -79,6 +86,8 @@ inspect_app() {
   if [ -z "$sig" ]; then
     echo "::error::$tag 未处于前台（mResumedActivity/topResumedActivity/mCurrentFocus 均无命中）"
     adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|\* Task\{' | head -n 30 || true
+    # 留下 logcat 现场：区分被 LMK 杀 / crash / 被别的任务顶掉
+    adb logcat -d -v brief | tail -n 200 || true
     exit 1
   fi
   echo "OK 断言1 $tag 前台"
@@ -124,6 +133,12 @@ inspect_app() {
   if [ ! -s "$shot" ]; then
     echo "::error::$tag 截图大小为 0"
     exit 1
+  fi
+  # 白屏软告警：不判失败，只提示人工看图（加载未完成/网络不通时正常会白）
+  local size
+  size="$(stat -c%s "$shot")"
+  if [ "$size" -lt 40960 ]; then
+    echo "::warning::$tag 截图仅 ${size} 字节，可能是白屏/未渲染完成，请人工看图"
   fi
   # PNG magic：89 50 4E 47
   if [ "$(head -c 4 "$shot" | od -An -tx1 | tr -d ' \n')" != "89504e47" ]; then
