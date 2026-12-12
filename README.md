@@ -65,6 +65,7 @@ gh secret set KEY_PASSWORD      --body "<KEY_PASSWORD>"
 - `usesCleartextTraffic="true"` 是**有意为之**：用户帖内的 http 图片需要明文加载
 - Discuz 手机版模板由站点按 UA 自动识别决定，客户端不强制切换版本
 - `minifyEnabled` + `shrinkResources` 已开启，反射/WebView JS 接口新增入口时需同步补 `proguard-rules.pro`
+- 构建偶发因 **Maven Central 429（Too Many Requests）** 失败，与代码无关。工作流已内置 **4 次退避重试**（15/30/45 秒，`--max-workers=4` 降并发）；若仍失败，直接重跑一次 run 即可
 
 ## 致谢
 

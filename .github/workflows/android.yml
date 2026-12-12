@@ -104,14 +104,34 @@ jobs:
           } >> "$GITHUB_ENV"
           chmod 600 "$KS"
 
-      - name: 编译 release
+      # Maven Central 偶发 429/断连，最多 4 次退避重试；不用 set -e，避免首次失败直接终止
+      - name: 编译 release（最多 4 次退避重试）
         run: |
-          gradle :app_minebbs:assembleRelease :app_klpbbs:assembleRelease \
-            --no-daemon --stacktrace --warning-mode=all \
-            -PRELEASE_STORE_FILE="$RELEASE_STORE_FILE" \
-            -PRELEASE_STORE_PASSWORD="$RELEASE_STORE_PASSWORD" \
-            -PRELEASE_KEY_ALIAS="$RELEASE_KEY_ALIAS" \
-            -PRELEASE_KEY_PASSWORD="$RELEASE_KEY_PASSWORD"
+          set -uo pipefail
+          ARGS=(--no-daemon --stacktrace --warning-mode=all --max-workers=4
+                -PRELEASE_STORE_FILE="$RELEASE_STORE_FILE"
+                -PRELEASE_STORE_PASSWORD="$RELEASE_STORE_PASSWORD"
+                -PRELEASE_KEY_ALIAS="$RELEASE_KEY_ALIAS"
+                -PRELEASE_KEY_PASSWORD="$RELEASE_KEY_PASSWORD")
+          TASKS=(:app_minebbs:assembleRelease :app_klpbbs:assembleRelease)
+          LOG="$RUNNER_TEMP/gradle-build.log"
+          for i in 1 2 3 4; do
+            echo "::group::gradle 第 $i / 4 次尝试"
+            gradle "${TASKS[@]}" "${ARGS[@]}" 2>&1 | tee "$LOG"
+            rc=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            if [ "$rc" -eq 0 ]; then
+              echo "gradle 第 $i 次尝试成功"
+              break
+            fi
+            echo "::warning::gradle 第 $i 次尝试失败（exit $rc）"
+            if [ "$i" -eq 4 ]; then
+              echo "::error::依赖下载或编译连续失败 4 次"
+              tail -n 60 "$LOG"
+              exit 1
+            fi
+            sleep $((i * 15))
+          done
 
       - name: 收集产物
         run: |
