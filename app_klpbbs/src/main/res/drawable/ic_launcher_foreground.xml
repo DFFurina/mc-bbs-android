@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 像素苦力怕脸：亮绿方块 + 黑色方眼 + 黑色方形嘴与下巴延伸块，图形落在中心 72x72 安全区内 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#4CBB3F"
+        android:pathData="M22,22 H86 V86 H22 Z" />
+    <path
+        android:fillColor="#141414"
+        android:pathData="M30,38 H46 V54 H30 Z M62,38 H78 V54 H62 Z M46,54 H62 V62 H70 V78 H62 V70 H46 V78 H38 V62 H46 Z" />
+</vector>

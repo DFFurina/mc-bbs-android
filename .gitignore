@@ -1,0 +1,14 @@
+.gradle/
+build/
+*/build/
+local.properties
+.idea/
+*.iml
+captures/
+.DS_Store
+
+# 签名文件只在 CI 用 secrets 注入，不入库
+keystore/
+*.jks
+*.keystore
+*.base64

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_app_name">社区客户端</string>
+    <string name="shell_retry">重试</string>
+    <string name="shell_offline">网络不可用，请检查连接</string>
+    <string name="shell_menu">菜单</string>
+    <string name="shell_refresh">刷新</string>
+    <string name="shell_back">后退</string>
+    <string name="shell_forward">前进</string>
+    <string name="shell_home">回首页</string>
+    <string name="shell_copy_link">复制当前链接</string>
+    <string name="shell_open_browser">在浏览器中打开</string>
+    <string name="shell_desktop">请求桌面版网站</string>
+    <string name="shell_clear">清除缓存与 Cookie</string>
+    <string name="shell_dark">深色模式</string>
+    <string name="shell_about">关于</string>
+    <string name="shell_dark_follow">跟随系统</string>
+    <string name="shell_dark_light">始终亮色</string>
+    <string name="shell_dark_dark">始终暗色</string>
+    <string name="shell_exit_hint">再按一次退出</string>
+    <string name="shell_copied">已复制</string>
+    <string name="shell_download_start">已开始下载，可在通知栏查看</string>
+    <string name="shell_no_app">未找到可打开该链接的应用</string>
+    <string name="shell_ssl_error">证书校验失败，已停止加载</string>
+    <string name="shell_clear_done">已清除缓存与 Cookie</string>
+    <string name="shell_save_image">保存图片</string>
+    <string name="shell_open_new">在新页面打开</string>
+    <string name="shell_copy_image_url">复制图片链接</string>
+    <string name="shell_loading">加载中</string>
+    <string name="shell_about_desc">基于系统 WebView 的轻量客户端</string>
+</resources>

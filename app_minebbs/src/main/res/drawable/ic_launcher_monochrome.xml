@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 同一草方块图形，单色版用于 Android 13+ 主题图标 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M22,22 H86 V86 H22 Z M24,24 H84 V84 H24 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,44 H84 V48 H24 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,48 H32 V56 H24 Z M50,48 H58 V56 H50 Z M76,48 H84 V56 H76 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,62 H44 V70 H36 Z M60,62 H68 V70 H60 Z" />
+</vector>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 像素草方块：深灰描边 + 草绿顶面 + 泥土侧面，图形落在中心 72x72 安全区内 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#2B2B2B"
+        android:pathData="M22,22 H86 V86 H22 Z" />
+    <path
+        android:fillColor="#8B5A2B"
+        android:pathData="M24,44 H84 V84 H24 Z" />
+    <path
+        android:fillColor="#5FA83C"
+        android:pathData="M24,24 H84 V44 H24 Z" />
+    <path
+        android:fillColor="#5FA83C"
+        android:pathData="M24,44 H32 V52 H24 Z M50,44 H58 V52 H50 Z M76,44 H84 V52 H76 Z" />
+    <path
+        android:fillColor="#6B3F1D"
+        android:pathData="M36,58 H44 V66 H36 Z M60,58 H68 V66 H60 Z M30,70 H36 V76 H30 Z M72,70 H78 V76 H72 Z" />
+</vector>

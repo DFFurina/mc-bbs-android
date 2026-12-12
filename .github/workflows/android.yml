@@ -1,0 +1,179 @@
+name: android
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: 构建双 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # 只装 cmdline-tools，SDK 组件由 AGP 按 compileSdk 自动下载
+      # 用输入文件而不是 `yes |`：避免 pipeline 被 SIGPIPE 干扰 set -e
+      - name: 安装 Android SDK
+        run: |
+          set -euo pipefail
+          SDKMGR=""
+          for c in \
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$ANDROID_HOME/cmdline-tools/bin/sdkmanager" \
+            "$(command -v sdkmanager || true)"; do
+            if [ -n "$c" ] && [ -x "$c" ]; then SDKMGR="$c"; break; fi
+          done
+          if [ -z "$SDKMGR" ]; then
+            echo "::error::找不到 sdkmanager，检查 ANDROID_HOME"
+            exit 1
+          fi
+          echo "sdkmanager: $SDKMGR"
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          yes | "$SDKMGR" "platforms;android-35" "platform-tools" > /dev/null 2>&1 || true
+          "$SDKMGR" --version | tail -n 1
+
+      - name: 安装 Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      # 仓库无 wrapper；静态自检放在编译之前，不通过即停（fail-fast）
+      - name: 资源引用静态自检（不通过即停）
+        run: python3 scripts/check_refs.py
+
+      - name: 准备签名材料
+        id: keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KS="$RUNNER_TEMP/release.jks"
+          PW="$SECRET_STORE_PASSWORD"
+          AL="$SECRET_KEY_ALIAS"
+          KP="$SECRET_KEY_PASSWORD"
+
+          # secret 里可能混入换行/CR，先 tr 掉再解码，否则 GNU base64 会 invalid input
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n' | base64 -d > "$KS"
+            if [ -s "$KS" ]; then
+              echo "keystore: 来自 secrets（${#KEYSTORE_B64} 个 base64 字符）"
+            else
+              echo "::warning::KEYSTORE_B64 解码后为空，回退到临时签名 key"
+              rm -f "$KS"
+            fi
+          fi
+          # secret 缺失或解出来不是 keystore，就现场生成一把临时 key（每次运行都不同）
+          if [ ! -s "$KS" ] || ! keytool -list -keystore "$KS" -storepass "$PW" > /dev/null 2>&1; then
+            rm -f "$KS"
+            [ -n "$PW" ] || PW="tmp$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
+            [ -n "$AL" ] || AL="mcbbsshell"
+            [ -n "$KP" ] || KP="$PW"
+            keytool -genkeypair -v -keystore "$KS" -storetype JKS -keyalg RSA -keysize 2048 \
+              -validity 10950 -alias "$AL" \
+              -storepass "$PW" -keypass "$KP" \
+              -dname "CN=MC BBS Shell, OU=Dev, O=Bee, L=Shanghai, ST=Shanghai, C=CN"
+            echo "::warning::secrets 缺少可用 keystore，本次使用临时签名 key，构建产物无法覆盖安装已发布的版本"
+          fi
+          keytool -list -keystore "$KS" -storepass "$PW" | tail -n 3
+
+          {
+            echo "RELEASE_STORE_FILE=$KS"
+            echo "RELEASE_STORE_PASSWORD=$PW"
+            echo "RELEASE_KEY_ALIAS=$AL"
+            echo "RELEASE_KEY_PASSWORD=$KP"
+          } >> "$GITHUB_ENV"
+          chmod 600 "$KS"
+
+      - name: 编译 release
+        run: |
+          gradle :app_minebbs:assembleRelease :app_klpbbs:assembleRelease \
+            --no-daemon --stacktrace --warning-mode=all \
+            -PRELEASE_STORE_FILE="$RELEASE_STORE_FILE" \
+            -PRELEASE_STORE_PASSWORD="$RELEASE_STORE_PASSWORD" \
+            -PRELEASE_KEY_ALIAS="$RELEASE_KEY_ALIAS" \
+            -PRELEASE_KEY_PASSWORD="$RELEASE_KEY_PASSWORD"
+
+      - name: 收集产物
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          pick() {
+            local mod="$1" tag="$2"
+            local src
+            src=$(find "$mod/build/outputs/apk/release" -name '*.apk' -type f | head -n 1)
+            if [ -z "$src" ]; then
+              echo "::error::$mod 未产出 apk，release 目录内容："
+              ls -lR "$mod/build/outputs/apk/release" || true
+              exit 1
+            fi
+            cp "$src" "out/${tag}-1.0.0-arm64-v8a.apk"
+            echo "$mod <- $src"
+          }
+          pick app_minebbs MineBBS
+          pick app_klpbbs KLPBBS
+
+          ls -l out/
+          du -h out/*.apk
+          sha256sum out/*.apk > out/SHA256SUMS.txt
+          cat out/SHA256SUMS.txt
+
+      - name: 体积守卫
+        run: |
+          set -euo pipefail
+          for f in out/*.apk; do
+            size=$(stat -c%s "$f")
+            if [ "$size" -gt 5242880 ]; then
+              echo "::warning::$f 体积 $((size / 1024)) KB，超过 5 MB 预期"
+            fi
+          done
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: 发布 Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 下载构建产物
+        uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: out
+
+      - name: 创建 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: true
